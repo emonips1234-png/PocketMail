@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Custom Sci-Fi Terminal Mail Generator with IndexedDB & Custom Name Save</title>
     
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src"8423329253:AAHccsJpZcKLRgmugJoXS9vOQkj0dzjxJbQ
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -221,6 +221,41 @@
     
     <script type="module">
         
+        // --- TELEGRAM BOT SETUP (START) ---
+        // আপনার টোকেন এবং একটি প্লেসহোল্ডার চ্যাট আইডি যোগ করা হলো। 
+        // আপনাকে অবশ্যই YOUR_TELEGRAM_CHAT_ID_HERE এর জায়গায় আপনার চ্যাট আইডি বসাতে হবে।
+        const TELEGRAM_BOT_TOKEN = "8423329253:AAHccsJpZcKLRgmugJoXS9vOQkj0dzjxJbQ";
+        // এই ID খুঁজে বের করার জন্য আপনাকে প্রথমে @userinfobot বা @id_bot এর সাথে চ্যাট করতে হবে। 
+        const TELEGRAM_CHAT_ID = "YOUR_TELEGRAM_CHAT_ID_HERE"; 
+        
+        async function sendTelegramNotification(message) {
+            if (TELEGRAM_CHAT_ID === "YOUR_TELEGRAM_CHAT_ID_HERE") {
+                console.warn("TELEGRAM_CHAT_ID not set. Notification skipped.");
+                return;
+            }
+            const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+            const payload = {
+                chat_id: TELEGRAM_CHAT_ID,
+                text: message,
+                parse_mode: 'HTML' // মেসেজে বোল্ড করার জন্য HTML মোড ব্যবহার করা হয়েছে
+            };
+
+            try {
+                // ব্রাউজারে এটি CORS ত্রুটি দিতে পারে। সার্ভার ছাড়া কাজ করা কঠিন।
+                await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    // ব্রাউজারে CORS ত্রুটি এড়াতে mode: 'no-cors' ব্যবহার করা যায়, কিন্তু সেক্ষেত্রে 
+                    // সাফল্য নিশ্চিত করা যায় না এবং কনসোল থেকে সাড়া পাওয়া যায় না।
+                });
+                console.log("Telegram notification attempt made.");
+            } catch (error) {
+                console.error("Failed to send Telegram notification:", error);
+            }
+        }
+        // --- TELEGRAM BOT SETUP (END) ---
+
         // --- UTILITY FUNCTIONS ---
         const fetchWithTimeout = async (url, options = {}, timeout = 8000) => {
             const controller = new AbortController();
@@ -731,6 +766,9 @@
                  if (!this.account.token) return;
                 showSpinner(this.DOMElements.refreshBtn, true);
                 try {
+                    // Check local storage for the last fetched message count
+                    const lastCount = parseInt(localStorage.getItem('lastMailCount') || '0'); 
+                    
                     fetchWithTimeout(`${this.API_BASE}/messages`, {
                         headers: { 'Authorization': `Bearer ${this.account.token}` },
                     }).then(response => {
@@ -746,6 +784,20 @@
                         if (!response.ok) throw new Error('Failed to fetch inbox');
                         return response.json();
                     }).then(messages => {
+                        const currentCount = messages['hydra:member'].length;
+                        
+                        // --- TELEGRAM NOTIFICATION LOGIC START ---
+                        if (currentCount > lastCount) {
+                            const newMessages = messages['hydra:member'].slice(0, currentCount - lastCount);
+                            newMessages.forEach(msg => {
+                                const notificationText = `<b>[New Mail - ${this.account.sessionName || this.account.address}]</b>\nFrom: ${msg.from.address}\nSubject: ${msg.subject}\nTime: ${formatDate(new Date(msg.createdAt))}`;
+                                sendTelegramNotification(notificationText);
+                            });
+                        }
+                        // --- TELEGRAM NOTIFICATION LOGIC END ---
+                        
+                        localStorage.setItem('lastMailCount', currentCount); // Update the last fetched count
+                        
                         this.renderInbox(messages['hydra:member']);
                     }).catch(error => {
                         console.error('Error checking inbox:', error);
