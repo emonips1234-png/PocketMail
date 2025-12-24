@@ -1,0 +1,96 @@
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Timer;
+import java.util.TimerTask;
+
+public class Main {
+    private static final String TOKEN = "8451069281:AAG1I6niX_w42uOvMgDnla5SwE6D6FVln6U";
+    private static final String MY_ADMIN_ID = "8051466657"; 
+    private static final String YOUTUBE_LINK = "https://youtube.com/@techbangla1.2?si=UYJapUPV2dpRyWaH";
+    
+    private static Set<String> userIDs = new HashSet<>();
+    private static int offset = 0;
+
+    public static void main(String[] args) {
+        System.out.println("🛡️ Bot Running: Link Filter & Broadcast System Active!");
+
+        new Timer().scheduleAtFixedRate(new TimerTask() {
+            @Override
+            public void run() {
+                try {
+                    String res = request("https://api.telegram.org/bot" + TOKEN + "/getUpdates?offset=" + (offset + 1));
+                    if (res != null && res.contains("\"ok\":true")) {
+                        handleUpdates(res);
+                    }
+                } catch (Exception e) {}
+            }
+        }, 0, 1000); 
+    }
+
+    private static void handleUpdates(String json) {
+        try {
+            String[] parts = json.split("\\{\"update_id\":");
+            for (int i = 1; i < parts.length; i++) {
+                String idStr = parts[i].substring(0, parts[i].indexOf(",")).trim();
+                offset = Integer.parseInt(idStr);
+
+                if (!parts[i].contains("\"message\":")) continue;
+
+                String senderID = parts[i].split("\"from\":\\{\"id\":")[1].split(",")[0].trim();
+                String chatID = parts[i].split("\"chat\":\\{\"id\":")[1].split(",")[0].trim();
+                String messageID = parts[i].split("\"message_id\":")[1].split(",")[0].trim();
+                
+                userIDs.add(senderID);
+
+                if (parts[i].contains("\"text\":\"")) {
+                    String text = parts[i].split("\"text\":\"")[1].split("\"")[0].trim().toLowerCase();
+
+                    // --- ১. ব্রডকাস্ট সিস্টেম (অ্যাডমিন /start দিলে) ---
+                    if (senderID.equals(MY_ADMIN_ID) && text.equals("/start")) {
+                        String msgBody = "🎬 **আমাদের ইউটিউব চ্যানেলের নতুন ভিডিওটি দেখুন!**\n\nলিঙ্ক: " + YOUTUBE_LINK;
+                        for (String id : userIDs) {
+                            if (!id.equals(MY_ADMIN_ID)) sendMsg(id, msgBody);
+                        }
+                        sendMsg(MY_ADMIN_ID, "✅ " + userIDs.size() + " জন ইউজারের কাছে ইউটিউব লিঙ্ক পাঠানো হয়েছে।");
+                    } 
+                    
+                    // --- ২. লিঙ্ক ফিল্টার সিস্টেম (ইউটিউব বাদে সব ডিলিট) ---
+                    else if (text.contains("http") || text.contains("t.me") || text.contains("www.") || text.contains(".com")) {
+                        // যদি ইউটিউব লিঙ্ক না হয়, তবে মেসেজটি ডিলিট হবে
+                        if (!text.contains("youtube.com") && !text.contains("youtu.be") && !text.contains("googleusercontent.com/youtube.com")) {
+                            deleteMsg(chatID, messageID);
+                            System.out.println("🚫 Non-YouTube link deleted from: " + senderID);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {}
+    }
+
+    private static void deleteMsg(String chatID, String messageID) throws Exception {
+        request("https://api.telegram.org/bot" + TOKEN + "/deleteMessage?chat_id=" + chatID + "&message_id=" + messageID);
+    }
+
+    private static void sendMsg(String chatID, String msg) throws Exception {
+        String url = "https://api.telegram.org/bot" + TOKEN + "/sendMessage?chat_id=" + chatID + 
+                     "&text=" + URLEncoder.encode(msg, StandardCharsets.UTF_8.toString()) + "&parse_mode=Markdown";
+        request(url);
+    }
+
+    private static String request(String target) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(target).openConnection();
+        c.setRequestMethod("GET");
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+            StringBuilder b = new StringBuilder();
+            String l;
+            while ((l = r.readLine()) != null) b.append(l);
+            return b.toString();
+        }
+    }
+}
